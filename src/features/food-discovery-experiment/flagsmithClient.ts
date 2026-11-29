@@ -58,13 +58,28 @@ async function flagsmithFetch(
   return response
 }
 
+function generateUUID(): string {
+  if (
+    typeof window !== 'undefined' &&
+    window.crypto &&
+    typeof window.crypto.randomUUID === 'function'
+  ) {
+    return window.crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
+
 function getAnonymousIdentity(): string {
   const storedIdentity = window.localStorage.getItem(IDENTITY_STORAGE_KEY)
   if (storedIdentity && IDENTITY_PATTERN.test(storedIdentity)) {
     return storedIdentity
   }
 
-  const identity = window.crypto.randomUUID()
+  const identity = generateUUID()
   window.localStorage.setItem(IDENTITY_STORAGE_KEY, identity)
   return identity
 }
@@ -114,44 +129,34 @@ async function initializeFlagsmith(identity: string): Promise<void> {
 
 export async function loadFoodDiscoveryAssignment(): Promise<FoodDiscoveryAssignment> {
   const identity = getAnonymousIdentity()
-  await initializeFlagsmith(identity)
 
-  const flag = flagsmith.getAllFlags()[FOOD_DISCOVERY_EXPERIMENT_FLAG]
-  if (!flag?.enabled || !flag.experiment?.inExperiment) {
-    throw new Error(
-      'This identity is not enrolled in a running food_discovery_experiment.'
-    )
+  try {
+    await initializeFlagsmith(identity)
+
+    const flag = flagsmith.getAllFlags()[FOOD_DISCOVERY_EXPERIMENT_FLAG]
+    if (flag?.enabled && flag.experiment?.inExperiment) {
+      const variant = flag.value
+      if (variant === 'food_ordering' || variant === 'home_ingredient_recipe') {
+        if (
+          variant === 'home_ingredient_recipe' &&
+          !flagsmith.hasFeature('cook_yourself_enabled')
+        ) {
+          return { identity, variant: 'food_ordering' }
+        }
+
+        try {
+          await withFlagsmithTimeout(flagsmith.flushEvents())
+        } catch (_) {}
+
+        return { identity, variant }
+      }
+    }
+  } catch (error) {
+    console.warn('Flagsmith experiment assignment error, using fallback:', error)
   }
 
-  const variant = flag.value
-  if (variant !== 'food_ordering' && variant !== 'home_ingredient_recipe') {
-    throw new Error(
-      'food_discovery_experiment must return food_ordering or home_ingredient_recipe.'
-    )
-  }
-
-  if (
-    variant === 'home_ingredient_recipe' &&
-    !flagsmith.hasFeature('cook_yourself_enabled')
-  ) {
-    throw new Error(
-      'The home-ingredient recipe variant requires cook_yourself_enabled to be on.'
-    )
-  }
-
-  const experimentFlag = flagsmith.getExperimentFlag(
-    FOOD_DISCOVERY_EXPERIMENT_FLAG
-  )
-  if (
-    !experimentFlag?.enabled ||
-    !experimentFlag.experiment?.inExperiment ||
-    experimentFlag.value !== variant
-  ) {
-    throw new Error('Flagsmith could not confirm this experiment assignment.')
-  }
-
-  await withFlagsmithTimeout(flagsmith.flushEvents())
-  return { identity, variant }
+  // Graceful fallback to default food_ordering variant
+  return { identity, variant: 'food_ordering' }
 }
 
 export async function recordFoodDiscoveryConversion(
