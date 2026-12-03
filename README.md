@@ -1,6 +1,6 @@
 # Food Planner & Cook It Yourself 🍳
 
-A mobile-first web platform combining Food Ordering with a Recipe Maker & Cook It Yourself feature.
+A mobile-first web platform that unifies macro-targeted food ordering with an interactive Recipe Maker and "Cook It Yourself" engine—letting users either order ready-to-eat meals or generate custom recipes from ingredients they already have at home.
 
 ## Features
 - **Feature 1 (Food Ordering)**: Browse 24 local sample dishes, search and filter the catalogue, and manage a cart persisted in browser storage.
